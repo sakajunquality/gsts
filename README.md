@@ -109,7 +109,7 @@ Use [`gsts policy validate/test`](docs/policy-cli.md) in CI to check policy synt
 
 ## Local development
 
-Requires Go 1.27.2 or later. The Terraform module requires Terraform 1.6 or later; mocked plan tests require Terraform 1.7 or later.
+Requires Go 1.27.4 or later. The Terraform module requires Terraform 1.6 or later; mocked plan tests require Terraform 1.7 or later.
 
 ```sh
 cp .env.example .env
