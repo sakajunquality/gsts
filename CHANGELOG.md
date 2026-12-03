@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bump Go to 1.27.4 (toolchain, build image) and update all Go module dependencies, including `cloud.google.com/go/kms` v1.37.0, `golang-jwt/jwt/v5` v5.4.0, `gax-go/v2` v2.27.1, `tink-go/v2` v2.9.0 and `google.golang.org/grpc` v1.85.0.
+
 ## v0.2.0
 
 First stable release. `v0.2.0-rc.1` (same code) passed live Cloud Run / Cloud KMS / GitHub acceptance of the exchange, policy, replay-denial, pinned-commit and revocation paths ([record](docs/acceptance.md)); organization trusted-issuer enforcement and the `claim` table were verified offline only. Stable tags update `latest`.
