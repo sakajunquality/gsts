@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -31,6 +32,7 @@ const (
 type Config struct {
 	MaxConcurrent, ExchangeRate, ExchangeBurst, ReplayMaxEntries                           int
 	ReplayDisabled                                                                         bool
+	ReplayIssuers                                                                          []string
 	AppID, Identifier, KeySource, KMSKey, KeyFile, KeyEnv                                  string
 	AllowedAudiences, AllowedIssuers, AllowedOrgs                                          []string
 	PolicyPrefix, PolicyExtension, OrgPolicyRepo, OrgTrustFile, GitHubURL, LogFormat, Port string
@@ -63,12 +65,15 @@ func Load() (Config, error) {
 		}
 		*setting.target = n
 	}
-	switch value("GSTS_REPLAY_PROTECTION", "on") {
+	switch v := value("GSTS_REPLAY_PROTECTION", "on"); v {
 	case "on":
 	case "off":
 		c.ReplayDisabled = true
 	default:
-		return c, fmt.Errorf("GSTS_REPLAY_PROTECTION must be on or off")
+		c.ReplayIssuers = split(v)
+		if len(c.ReplayIssuers) == 0 || slices.ContainsFunc(c.ReplayIssuers, func(iss string) bool { return iss != GoogleIssuer && iss != ActionsIssuer }) {
+			return c, fmt.Errorf("GSTS_REPLAY_PROTECTION must be on, off, or a comma-separated list of supported issuers")
+		}
 	}
 	if n, err := strconv.ParseUint(c.AppID, 10, 64); err != nil || n == 0 {
 		return c, fmt.Errorf("GSTS_GITHUB_APP_ID must be a positive integer")
@@ -94,7 +99,7 @@ func Load() (Config, error) {
 	}
 	for _, iss := range c.AllowedIssuers {
 		if iss != GoogleIssuer && iss != ActionsIssuer {
-			return c, fmt.Errorf("unsupported issuer %q: v0.1 supports Google and GitHub Actions", iss)
+			return c, fmt.Errorf("unsupported issuer %q: only Google and GitHub Actions are supported", iss)
 		}
 	}
 	if len(c.AllowedIssuers) == 0 {
@@ -126,6 +131,13 @@ func Load() (Config, error) {
 	}
 	return c, nil
 }
+
+// ReplayApplies reports whether tokens from issuer are single-use. An empty
+// ReplayIssuers means every issuer.
+func (c Config) ReplayApplies(issuer string) bool {
+	return !c.ReplayDisabled && (len(c.ReplayIssuers) == 0 || slices.Contains(c.ReplayIssuers, issuer))
+}
+
 func value(k, d string) string {
 	if s := os.Getenv(k); s != "" {
 		return s

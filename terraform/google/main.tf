@@ -16,7 +16,7 @@ resource "google_kms_crypto_key" "gsts" {
   skip_initial_version_creation = true
   version_template {
     algorithm        = "RSA_SIGN_PKCS1_2048_SHA256"
-    protection_level = "SOFTWARE"
+    protection_level = var.kms_protection_level
   }
   lifecycle {
     prevent_destroy = true
@@ -29,7 +29,9 @@ resource "google_kms_crypto_key_iam_member" "signer" {
 }
 locals {
   kms_key_version = "${google_kms_crypto_key.gsts.id}/cryptoKeyVersions/${var.kms_key_version_number}"
-  environment = {
+  environment = merge(var.org_trust_file == "" ? {} : { GSTS_ORG_TRUST_FILE = var.org_trust_file }, {
+    GSTS_REPLAY_PROTECTION        = var.replay_protection
+    GSTS_REPLAY_MAX_ENTRIES       = tostring(var.replay_max_entries)
     GSTS_GITHUB_APP_ID            = var.github_app_id
     GSTS_IDENTIFIER               = var.identifier
     GSTS_KEY_SOURCE               = "kms"
@@ -41,7 +43,7 @@ locals {
     GSTS_MAX_CONCURRENT_EXCHANGES = tostring(var.max_concurrent_exchanges)
     GSTS_EXCHANGE_RATE_PER_MINUTE = tostring(var.exchange_rate_per_minute)
     GSTS_EXCHANGE_BURST           = tostring(var.exchange_burst)
-  }
+  })
 }
 resource "google_cloud_run_v2_service" "gsts" {
   project             = var.project_id

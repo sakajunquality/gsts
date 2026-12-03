@@ -33,7 +33,7 @@ No source code from sts-cat or octo-sts was copied. Their designs are acknowledg
 
 ## Known limits / release gate
 
-Per-instance concurrency and request-rate limits bound exchange attempts before OIDC work. These do not provide per-tenant fairness or a distributed quota.
+Per-instance concurrency and exchange-rate limits bound exchanges after local ID-token verification and before KMS or GitHub work; unauthenticated requests do not spend them. These do not provide per-tenant fairness or a distributed quota.
 
 No exchange-result idempotency, multi-App routing, GHES validation, custom issuer registration. Replay prevention is per instance only: each instance remembers a hash of the decoded segments of consumed ID tokens in memory until their `exp` (bounded by `GSTS_REPLAY_MAX_ENTRIES`; a full store refuses exchanges rather than evicting live entries), so the same token may still be accepted once by each Cloud Run instance, and again after a restart; there is no fleet-wide store. Clients must mint a fresh ID token for every attempt. Policy audience overrides should be reviewed as security-sensitive changes. GitHub rate limits depend on installation/plan and endpoint; a fixed 15,000 requests/hour must not be assumed. Each exchange normally uses five GitHub calls (read-token creation, head-commit resolution, policy fetch, revocation, caller-token creation), or seven when `GSTS_ORG_TRUST_FILE` is set at repository scope (one more head resolution and one more file read for the org trust file; at org scope both files share one repository and one head, so six), plus installation lookup on a cache miss and best-effort App introspection at startup.
 

@@ -83,7 +83,7 @@ The import command uses Application Default Credentials, prints the enabled key 
 - [HTTP API](docs/api.md): request/response formats and stable error reasons.
 - [Configuration](docs/configuration.md): all environment variables.
 - [Design decisions](docs/design.md): compatibility boundaries and adjustments to the initial proposal.
-- [Live acceptance record](docs/acceptance.md): what was and was not verified for `v0.1.0-alpha.2`.
+- [Live acceptance record](docs/acceptance.md): what was and was not verified for each release.
 - [Migrating from sts-cat](docs/migration-sts-cat.md): policy differences and a step-by-step guide.
 - [Security](SECURITY.md): authorization boundaries, operational responsibilities, and disclosure.
 

@@ -9,11 +9,14 @@ See the [complete deployment runbook](../../docs/deployment.md). The key version
 | `project_id`, `region`, `github_app_id`, `identifier`, `image` | Required |
 | `name` | `gsts` (4–22 characters) |
 | `kms_key_version_number` | `1` |
-| `allowed_orgs` | `[]` (all installed orgs) |
+| `allowed_orgs` | `[]` (all installed orgs; set it in production) |
 | `allowed_issuers` | Google + GitHub Actions |
 | `allow_unauthenticated` | `true` |
 | `min_instances`, `max_instances` | `0`, `10` |
 | `deletion_protection` | `true` |
+| `replay_protection`, `replay_max_entries` | `on`, `100000` |
+| `org_trust_file` | `""` (disabled) |
+| `kms_protection_level` | `SOFTWARE` (or `HSM`) |
 
 Outputs: `service_url`, `kms_key`, `kms_key_version`, `service_account_email`.
 
