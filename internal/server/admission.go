@@ -10,8 +10,9 @@ import (
 	"github.com/sakajunquality/gsts/internal/config"
 )
 
-// admission bounds all exchange attempts, including invalid credentials, before
-// any remote work. There are no queues or attacker-controlled map keys.
+// admission bounds exchanges that reach KMS and GitHub. It is charged after the
+// ID token is verified, so invalid credentials cannot exhaust it. There are no
+// queues or attacker-controlled map keys.
 type admission struct {
 	mu      sync.Mutex
 	active  int

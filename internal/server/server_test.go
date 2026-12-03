@@ -348,6 +348,35 @@ func TestReplayProtectionOff(t *testing.T) {
 	}
 }
 
+func TestReplayProtectionPerIssuer(t *testing.T) {
+	s, _, _ := fixture()
+	s.Config.ReplayIssuers = []string{config.ActionsIssuer}
+	// The fixture's caller is a Google identity, whose metadata server reuses tokens.
+	for i := 0; i < 2; i++ {
+		if w := exchangeOnce(s, "google-token"); w.Code != 200 {
+			t.Fatal(i, w.Code, w.Body)
+		}
+	}
+	s.Config.ReplayIssuers = []string{config.GoogleIssuer}
+	if w := exchangeOnce(s, "google-token"); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := exchangeOnce(s, "google-token"); w.Code != 403 || reasonOf(w) != "token_replayed" {
+		t.Fatal(w.Code, w.Body)
+	}
+}
+
+func TestOrgPolicyWithoutRepositoriesIsLogged(t *testing.T) {
+	s, g, logs := fixture()
+	r := httptest.NewRequest("POST", "/token", strings.NewReader(`{"scope":"org","identity":"deploy"}`))
+	r.Header.Set("Authorization", "Bearer t")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != 200 || g.repos != nil || !strings.Contains(logs.String(), "org_policy_all_repositories") {
+		t.Fatal(w.Code, w.Body, g.repos, logs.String())
+	}
+}
+
 func TestReplayIgnoresSignatureReencoding(t *testing.T) {
 	// "AAA" and "AAB" decode to the same signature bytes; lenient base64url
 	// verification accepts both, so both must map to one replay entry.

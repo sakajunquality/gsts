@@ -120,13 +120,9 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	log := s.Log.With("request_id", w.Header().Get("X-Request-ID"))
-	release, retry := s.admission.acquire(s.Config, time.Now())
-	if release == nil {
-		w.Header().Set("Retry-After", strconv.Itoa(retry))
-		s.deny(w, log, 429, "overloaded", errors.New("instance admission limit"))
-		return
-	}
-	defer release()
+	// Everything up to admission is local work on bounded input (the verifier
+	// throttles its own JWKS refreshes), so unauthenticated requests cannot
+	// spend the exchange budget that protects KMS and GitHub.
 	r.Body = http.MaxBytesReader(w, r.Body, 16384)
 	var req request
 	dec := json.NewDecoder(r.Body)
@@ -178,7 +174,9 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 		s.deny(w, log, 403, "audience_not_allowed", errors.New("audience outside service allowlist"))
 		return
 	}
-	if !s.Config.ReplayDisabled {
+	iss, _ := claims["iss"].(string)
+	consumed := s.Config.ReplayApplies(iss)
+	if consumed {
 		exp, err := claims.GetExpirationTime()
 		if err != nil || exp == nil {
 			s.deny(w, log, 401, "invalid_token", errors.New("missing expiration"))
@@ -199,8 +197,21 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Admission is charged only for verified, audience-admitted, unreplayed
+	// tokens, immediately before the first remote call.
+	release, retry := s.admission.acquire(s.Config, time.Now())
+	if release == nil {
+		if consumed {
+			// Nothing was done with the token; let the caller retry with it.
+			s.replayStore().Release(auth[1])
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		s.deny(w, log, 429, "overloaded", errors.New("instance admission limit"))
+		return
+	}
+	defer release()
 	email, _ := claims["email"].(string)
-	log = log.With("email", email, "subject", claims["sub"], "issuer", claims["iss"])
+	log = log.With("email", email, "subject", claims["sub"], "issuer", iss)
 	finish = stage(log, "sign_app_jwt")
 	appJWT, err := s.Signer.Token(ctx)
 	finish(err)
@@ -321,6 +332,9 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.deny(w, log, 403, "policy_mismatch", err)
 		return
+	}
+	if repo == "" && p.Repositories == nil {
+		log.Warn("org_policy_all_repositories")
 	}
 	for name, level := range p.Permissions {
 		if s.AppPermissions != nil {

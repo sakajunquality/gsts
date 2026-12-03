@@ -109,6 +109,10 @@ func run() error {
 		signer = &signing.Local{Key: key}
 		log.Warn("insecure_local_signing_enabled")
 	}
+	if len(c.AllowedOrgs) == 0 {
+		// Any organization that installs the App can then use this service.
+		log.Warn("allowed_orgs_unrestricted")
+	}
 	app := &signing.AppJWT{Signer: signer, AppID: c.AppID}
 	gh := github.New(c.GitHubURL)
 	// Best effort: a fresh import-only key may not have a version yet. Listen

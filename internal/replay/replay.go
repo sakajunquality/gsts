@@ -108,6 +108,18 @@ func (s *Store) Consume(raw string, exp, now time.Time) error {
 	return nil
 }
 
+// Release forgets raw so it can be consumed again. It is only for a token that
+// was consumed and then refused before any work was done with it.
+func (s *Store) Release(raw string) {
+	key := Key(raw)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e, ok := s.seen[key]; ok {
+		heap.Remove(&s.byExp, e.index)
+		delete(s.seen, key)
+	}
+}
+
 // Len reports the number of remembered tokens, for tests and diagnostics.
 func (s *Store) Len() int {
 	s.mu.Lock()

@@ -55,7 +55,7 @@ variable "allowed_issuers" {
   default     = ["https://accounts.google.com", "https://token.actions.githubusercontent.com"]
   validation {
     condition     = length(var.allowed_issuers) > 0 && alltrue([for issuer in var.allowed_issuers : contains(["https://accounts.google.com", "https://token.actions.githubusercontent.com"], issuer)])
-    error_message = "Only Google and GitHub Actions issuers are supported in v0.1."
+    error_message = "Only Google and GitHub Actions issuers are supported."
   }
 }
 variable "allow_unauthenticated" {
@@ -124,5 +124,45 @@ variable "exchange_burst" {
   validation {
     condition     = var.exchange_burst >= 1 && var.exchange_burst <= 1000000 && floor(var.exchange_burst) == var.exchange_burst
     error_message = "Use a positive integer no larger than 1000000."
+  }
+}
+
+variable "replay_protection" {
+  description = "on, off, or a comma-separated list of issuers whose ID tokens are single-use per instance. Google metadata servers reuse ID tokens, so list only the GitHub Actions issuer when Google workloads exchange more than once per token lifetime."
+  type        = string
+  default     = "on"
+  validation {
+    condition     = contains(["on", "off"], var.replay_protection) || (length(var.replay_protection) > 0 && alltrue([for issuer in split(",", var.replay_protection) : contains(["https://accounts.google.com", "https://token.actions.githubusercontent.com"], trimspace(issuer))]))
+    error_message = "Use on, off, or a comma-separated list of the Google and GitHub Actions issuers."
+  }
+}
+
+variable "replay_max_entries" {
+  description = "Per-instance replay store capacity; see docs/configuration.md."
+  type        = number
+  default     = 100000
+  validation {
+    condition     = var.replay_max_entries >= 1 && var.replay_max_entries <= 10000000 && floor(var.replay_max_entries) == var.replay_max_entries
+    error_message = "Use a positive integer no larger than 10000000."
+  }
+}
+
+variable "org_trust_file" {
+  description = "Repository-relative path of the organization trusted-issuers file in the org policy repository; empty disables it. See docs/policies.md."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.org_trust_file == "" || (can(regex("^[^/\\\\?#][^\\\\?#]*$", var.org_trust_file)) && !strcontains(var.org_trust_file, ".."))
+    error_message = "org_trust_file must be a repository-relative path without .., backslashes, ? or #."
+  }
+}
+
+variable "kms_protection_level" {
+  description = "Protection level of the signing key. Set before the key is created; the import job uses the same level."
+  type        = string
+  default     = "SOFTWARE"
+  validation {
+    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+    error_message = "Use SOFTWARE or HSM."
   }
 }

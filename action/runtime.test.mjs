@@ -34,6 +34,32 @@ test('exchange failure is sanitized and never retried', async () => {
   await assert.rejects(main(env(), async () => ++calls===1 ? reply({value:'oidc-secret'}) : new Response('private upstream body',{status:403})), /HTTP 403/);
   assert.equal(calls,2);
 });
+const limited = (reason, retryAfter) => new Response(JSON.stringify({error:'x',reason}), {status:429, headers: retryAfter === undefined ? {} : {'Retry-After': retryAfter}});
+test('admission limit is retried with a fresh ID token and bounded delay', async () => {
+  const e = env(); const delays = []; const tokens = []; let n = 0;
+  await main(e, async (url, opts) => {
+    n++;
+    if (new URL(url).host === 'oidc.example') return reply({value:`oidc-${n}`});
+    tokens.push(opts.headers.Authorization);
+    if (tokens.length === 1) return limited('overloaded', '2');
+    if (tokens.length === 2) return limited('overloaded', '9999');
+    return reply({token:'installation-secret',expires_at:'2026-10-12T00:00:00Z'});
+  }, async ms => { delays.push(ms); });
+  assert.equal(tokens.length, 3); assert.equal(new Set(tokens).size, 3);
+  assert.ok(delays[0] >= 2000 && delays[0] < 3000); assert.ok(delays[1] >= 30000 && delays[1] < 31000);
+  assert.match(readFileSync(e.GITHUB_OUTPUT,'utf8'),/installation-secret/);
+});
+test('admission retries are bounded and other 429s are never retried', async () => {
+  let exchanges = 0;
+  const run = response => main(env(), async url => new URL(url).host === 'oidc.example' ? reply({value:'oidc-secret'}) : (exchanges++, response()), async () => {});
+  await assert.rejects(run(() => limited('overloaded')), /HTTP 429/);
+  assert.equal(exchanges, 4);
+  for (const response of [() => limited('rate_limited', '1'), () => new Response('not json', {status:429}), () => new Response('x'.repeat(65537), {status:429})]) {
+    exchanges = 0;
+    await assert.rejects(run(response), /HTTP 429/);
+    assert.equal(exchanges, 1);
+  }
+});
 test('network exceptions do not expose secrets', async () => {
   await assert.rejects(request('https://example.com',{},async () => { throw new Error('private-token'); }), error => !error.message.includes('private-token'));
 });

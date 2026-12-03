@@ -32,6 +32,8 @@ type provider struct {
 	keys                  map[string]*rsa.PublicKey
 	expires, refreshAfter time.Time
 	uri                   string
+	// failed records that the last refresh attempt did not yield a key set.
+	failed bool
 }
 type Verifier struct {
 	client    *http.Client
@@ -131,10 +133,19 @@ func (v *Verifier) key(ctx context.Context, iss, kid string) (*rsa.PublicKey, er
 	defer v.mu.Unlock()
 	p := v.providers[iss]
 	now := time.Now()
-	if k := p.keys[kid]; k != nil && now.Before(p.expires) {
+	// At most one refresh runs per 30-second window, whatever the tokens say:
+	// kids are public, so an unauthenticated caller can name a cached key. A
+	// key set fetched in the current window is reused even if its cache
+	// lifetime was shorter, and a failed refresh is not retried until the
+	// window ends.
+	throttled := now.Before(p.refreshAfter)
+	if k := p.keys[kid]; k != nil && (now.Before(p.expires) || (throttled && !p.failed)) {
 		return k, nil
 	}
-	if p.keys[kid] == nil && now.Before(p.refreshAfter) {
+	if throttled {
+		if p.keys[kid] != nil {
+			return nil, &UpstreamError{errors.New("JWKS refresh throttled after a failure")}
+		}
 		return nil, errors.New("unknown or expired signing key")
 	}
 	// The refresh is shared work for every caller waiting on the mutex, so it
@@ -144,6 +155,7 @@ func (v *Verifier) key(ctx context.Context, iss, kid string) (*rsa.PublicKey, er
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	defer func() { p.refreshAfter = time.Now().Add(30 * time.Second) }()
+	p.failed = true
 	if p.uri == "" {
 		var d struct {
 			Issuer string `json:"issuer"`
@@ -188,6 +200,7 @@ func (v *Verifier) key(ctx context.Context, iss, kid string) (*rsa.PublicKey, er
 	}
 	p.keys = keys
 	p.expires = now.Add(ttl)
+	p.failed = false
 	if k := keys[kid]; k != nil {
 		return k, nil
 	}

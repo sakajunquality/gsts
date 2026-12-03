@@ -44,6 +44,18 @@ export async function request(url, options, fetcher = fetch) {
     return await fetcher(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(30000) });
   } catch { throw new Error('HTTP request failed (network, timeout, or redirect); request was not retried'); }
 }
+const ATTEMPTS = 4, MAX_DELAY_SECONDS = 30;
+// A 429 with reason "overloaded" is the gsts admission limit: it is returned
+// before any KMS or GitHub work, so no token exists and a retry is safe. Any
+// other failure, including a GitHub rate limit, may follow token creation.
+async function overloadedDelay(response) {
+  let reason;
+  try { reason = (await json(new Response(response.body, { status: 200 }), 'gsts exchange'))?.reason; } catch { return null; }
+  if (reason !== 'overloaded') return null;
+  const seconds = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
+  return Math.min(Math.max(Number.isFinite(seconds) ? seconds : 1, 1), MAX_DELAY_SECONDS);
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function json(response, label) {
   if (!response.ok) { await response.body?.cancel(); throw new Error(`${label} failed (HTTP ${response.status})`); }
   // Limit response consumption, including chunked responses.
@@ -56,7 +68,7 @@ async function json(response, label) {
   } catch { throw new Error(`${label} returned an invalid or oversized response`); }
   finally { await reader.cancel().catch(() => {}); }
 }
-export async function main(env = process.env, fetcher = fetch) {
+export async function main(env = process.env, fetcher = fetch, sleep = wait) {
   const cfg = config(env);
   if (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) throw new Error('OIDC is unavailable; grant this job id-token: write');
   let oidcURL;
@@ -64,10 +76,23 @@ export async function main(env = process.env, fetcher = fetch) {
   if (oidcURL.protocol !== 'https:' || oidcURL.username || oidcURL.password || oidcURL.hash) throw new Error('Invalid runner OIDC URL');
   oidcURL.searchParams.set('audience', cfg.audience);
   mask(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
-  const oidc = await json(await request(oidcURL, { headers: { Authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } }, fetcher), 'OIDC request');
-  if (!oidc || typeof oidc !== 'object' || Array.isArray(oidc) || typeof oidc.value !== 'string' || !oidc.value || /\s/.test(oidc.value)) throw new Error('OIDC response has no valid token');
-  mask(oidc.value);
-  const result = await json(await request(cfg.service, { method: 'POST', headers: { Authorization: `Bearer ${oidc.value}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cfg.body) }, fetcher), 'gsts exchange');
+  let result;
+  for (let attempt = 1; ; attempt++) {
+    // Each attempt uses a fresh ID token; a server may accept one only once.
+    const oidc = await json(await request(oidcURL, { headers: { Authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } }, fetcher), 'OIDC request');
+    if (!oidc || typeof oidc !== 'object' || Array.isArray(oidc) || typeof oidc.value !== 'string' || !oidc.value || /\s/.test(oidc.value)) throw new Error('OIDC response has no valid token');
+    mask(oidc.value);
+    const response = await request(cfg.service, { method: 'POST', headers: { Authorization: `Bearer ${oidc.value}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cfg.body) }, fetcher);
+    if (response.status === 429) {
+      const delay = await overloadedDelay(response);
+      if (delay === null || attempt === ATTEMPTS) throw new Error('gsts exchange failed (HTTP 429)');
+      console.log(`gsts is at its exchange limit; retrying in about ${delay}s (attempt ${attempt} of ${ATTEMPTS}).`);
+      await sleep(delay * 1000 + Math.floor(Math.random() * 1000));
+      continue;
+    }
+    result = await json(response, 'gsts exchange');
+    break;
+  }
   if (!result || typeof result !== 'object' || Array.isArray(result) || typeof result.token !== 'string' || !result.token || /\s/.test(result.token)) throw new Error('gsts response has no valid token');
   mask(result.token);
   // Persist cleanup before publishing any output, even if later response validation fails.
