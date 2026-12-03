@@ -152,8 +152,8 @@ variable "org_trust_file" {
   type        = string
   default     = ""
   validation {
-    condition     = var.org_trust_file == "" || (can(regex("^[^/\\\\?#][^\\\\?#]*$", var.org_trust_file)) && !strcontains(var.org_trust_file, ".."))
-    error_message = "org_trust_file must be a repository-relative path without .., backslashes, ? or #."
+    condition     = var.org_trust_file == "" || (can(regex("^[^/\\\\?#]+(/[^/\\\\?#]+)*$", var.org_trust_file)) && !strcontains(var.org_trust_file, "..") && !contains(split("/", var.org_trust_file), "."))
+    error_message = "org_trust_file must be a clean repository-relative path: no leading or trailing slash, empty or . segments, .., backslashes, ? or #."
   }
 }
 

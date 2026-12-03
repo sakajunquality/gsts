@@ -178,9 +178,10 @@ func TestCacheControl(t *testing.T) {
 	}
 }
 
-func TestUncacheableKeySetIsNotRefetchedPerRequest(t *testing.T) {
-	// Kids are public, so a forged token can name a cached key. Even when the
-	// provider forbids caching, that must not cause a fetch per request.
+func TestThrottleNeverExtendsKeyLifetime(t *testing.T) {
+	// Kids are public, so a forged token can name a cached key. When the
+	// provider forbids caching, that must cause neither a fetch per request
+	// nor continued trust in the expired key set.
 	v, key, calls := newFixture(t)
 	inner := v.client.Transport
 	v.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
@@ -188,17 +189,47 @@ func TestUncacheableKeySetIsNotRefetchedPerRequest(t *testing.T) {
 		resp.Header.Set("Cache-Control", "no-store")
 		return resp, err
 	})
+	if _, err := v.Verify(context.Background(), sign(t, validClaims(), key)); err != nil {
+		t.Fatal("key from the refresh itself was not used:", err)
+	}
 	attacker, _ := rsa.GenerateKey(rand.Reader, 2048)
-	for i := 0; i < 5; i++ {
-		if _, err := v.Verify(context.Background(), sign(t, validClaims(), key)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := v.Verify(context.Background(), sign(t, validClaims(), attacker)); err == nil {
-			t.Fatal("forged token accepted")
+	for _, signer := range []*rsa.PrivateKey{key, attacker, key} {
+		var upstream *UpstreamError
+		if _, err := v.Verify(context.Background(), sign(t, validClaims(), signer)); !errors.As(err, &upstream) {
+			t.Fatal("expired key set used during the throttle window:", err)
 		}
 	}
 	if *calls != 2 {
 		t.Fatalf("fetch per request: %d calls", *calls)
+	}
+	v.providers[config.GoogleIssuer].refreshAfter = time.Now().Add(-time.Second)
+	if _, err := v.Verify(context.Background(), sign(t, validClaims(), key)); err != nil || *calls != 3 {
+		t.Fatal("no refresh after the window:", err, *calls)
+	}
+}
+
+func TestFailedColdRefreshIsNotReportedAsBadToken(t *testing.T) {
+	v, key, _ := newFixture(t)
+	working := v.client.Transport
+	failures := 0
+	v.client.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+		failures++
+		return nil, errors.New("provider down")
+	})
+	raw := sign(t, validClaims(), key)
+	for i := 0; i < 3; i++ {
+		var upstream *UpstreamError
+		if _, err := v.Verify(context.Background(), raw); !errors.As(err, &upstream) {
+			t.Fatal("outage reported as a bad token:", err)
+		}
+	}
+	if failures != 1 {
+		t.Fatalf("failed refresh retried within the window: %d", failures)
+	}
+	v.client.Transport = working
+	v.providers[config.GoogleIssuer].refreshAfter = time.Now().Add(-time.Second)
+	if _, err := v.Verify(context.Background(), raw); err != nil {
+		t.Fatal(err)
 	}
 }
 

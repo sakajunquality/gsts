@@ -133,20 +133,19 @@ func (v *Verifier) key(ctx context.Context, iss, kid string) (*rsa.PublicKey, er
 	defer v.mu.Unlock()
 	p := v.providers[iss]
 	now := time.Now()
-	// At most one refresh runs per 30-second window, whatever the tokens say:
-	// kids are public, so an unauthenticated caller can name a cached key. A
-	// key set fetched in the current window is reused even if its cache
-	// lifetime was shorter, and a failed refresh is not retried until the
-	// window ends.
-	throttled := now.Before(p.refreshAfter)
-	if k := p.keys[kid]; k != nil && (now.Before(p.expires) || (throttled && !p.failed)) {
+	if k := p.keys[kid]; k != nil && now.Before(p.expires) {
 		return k, nil
 	}
-	if throttled {
-		if p.keys[kid] != nil {
-			return nil, &UpstreamError{errors.New("JWKS refresh throttled after a failure")}
+	// At most one refresh runs per 30-second window, whatever the tokens say:
+	// kids are public, so an unauthenticated caller can name a cached key.
+	// The throttle never extends trust: an expired key is not used while a
+	// refresh is withheld, and neither that nor a failed refresh is reported
+	// as a bad credential.
+	if now.Before(p.refreshAfter) {
+		if p.failed || p.keys[kid] != nil {
+			return nil, &UpstreamError{errors.New("JWKS refresh throttled")}
 		}
-		return nil, errors.New("unknown or expired signing key")
+		return nil, errors.New("unknown signing key")
 	}
 	// The refresh is shared work for every caller waiting on the mutex, so it
 	// runs on its own deadline rather than the initiating request's context:

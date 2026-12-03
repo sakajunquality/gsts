@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Charge the exchange rate limit and in-flight cap after the ID token is verified, admitted by the audience allowlist and checked for replay, instead of before parsing the request. Unauthenticated or forged requests no longer spend the budget, so they cannot cause 429s for genuine callers. A 429 `overloaded` response no longer consumes the ID token.
-- Bound JWKS refreshes to one per issuer every 30 seconds for every token, including tokens naming a cached key: a key set fetched in that window is reused even if the provider's cache lifetime is shorter, and a failed refresh is not retried until the window ends.
+- Charge the exchange rate limit and in-flight cap after the ID token is verified, admitted by the audience allowlist and checked for replay, instead of before parsing the request. Unauthenticated or forged requests no longer spend the budget; they are bounded by request limits and platform concurrency instead. A 429 `overloaded` response no longer consumes the ID token.
+- Bound JWKS refreshes to one per issuer every 30 seconds for every token, including tokens naming a cached key. While a refresh is withheld, an expired key is not used and a failed refresh is not retried; affected requests get 502 `upstream_error` rather than 401.
 - `GSTS_REPLAY_PROTECTION` also accepts a comma-separated list of issuers, so replay protection can stay on for GitHub Actions while Google metadata-server tokens remain reusable.
 - Action: retry HTTP 429 `overloaded` up to three times, honoring `Retry-After` (capped at 30 seconds) with a fresh OIDC token each time. Other failures are still never retried.
 - Log `allowed_orgs_unrestricted` at startup when `GSTS_ALLOWED_ORGS` is empty, and `org_policy_all_repositories` when an org-scope exchange uses a policy without `repositories`.

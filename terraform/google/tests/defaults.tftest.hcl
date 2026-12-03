@@ -86,3 +86,35 @@ run "rejects_unsafe_settings" {
   }
   expect_failures = [var.replay_protection, var.org_trust_file]
 }
+
+run "rejects_unclean_trust_path_dot" {
+  command = plan
+  variables {
+    org_trust_file = "."
+  }
+  expect_failures = [var.org_trust_file]
+}
+
+run "rejects_unclean_trust_path_segments" {
+  command = plan
+  variables {
+    org_trust_file = "dir//trusted-issuers.toml"
+  }
+  expect_failures = [var.org_trust_file]
+}
+
+run "rejects_unclean_trust_path_prefix" {
+  command = plan
+  variables {
+    org_trust_file = "./trusted-issuers.toml"
+  }
+  expect_failures = [var.org_trust_file]
+}
+
+run "rejects_unclean_trust_path_trailing_slash" {
+  command = plan
+  variables {
+    org_trust_file = "dir/"
+  }
+  expect_failures = [var.org_trust_file]
+}
