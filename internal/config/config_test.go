@@ -49,6 +49,32 @@ func TestReplaySettings(t *testing.T) {
 	}
 }
 
+func TestReplayPerIssuerSetting(t *testing.T) {
+	t.Setenv("GSTS_GITHUB_APP_ID", "123")
+	t.Setenv("GSTS_IDENTIFIER", "https://gsts.example.com")
+	t.Setenv("GSTS_KEY_SOURCE", "kms")
+	t.Setenv("GSTS_KMS_KEY", "projects/p/locations/r/keyRings/k/cryptoKeys/k/cryptoKeyVersions/1")
+	t.Setenv("GSTS_REPLAY_PROTECTION", ActionsIssuer)
+	c, err := Load()
+	if err != nil || !c.ReplayApplies(ActionsIssuer) || c.ReplayApplies(GoogleIssuer) {
+		t.Fatal(err, c.ReplayIssuers)
+	}
+	for _, bad := range []string{"yes", "https://issuer.example", ","} {
+		t.Setenv("GSTS_REPLAY_PROTECTION", bad)
+		if _, err := Load(); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	t.Setenv("GSTS_REPLAY_PROTECTION", "off")
+	if c, _ := Load(); c.ReplayApplies(ActionsIssuer) {
+		t.Fatal("off still applies")
+	}
+	t.Setenv("GSTS_REPLAY_PROTECTION", "")
+	if c, _ := Load(); !c.ReplayApplies(GoogleIssuer) || !c.ReplayApplies(ActionsIssuer) {
+		t.Fatal("default is not all issuers")
+	}
+}
+
 func TestOrgTrustFileSetting(t *testing.T) {
 	t.Setenv("GSTS_GITHUB_APP_ID", "123")
 	t.Setenv("GSTS_IDENTIFIER", "https://gsts.example.com")

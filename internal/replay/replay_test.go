@@ -107,6 +107,31 @@ func TestFullStoreRefusesWithoutEvicting(t *testing.T) {
 	}
 }
 
+func TestReleaseAllowsReuse(t *testing.T) {
+	s := New(2)
+	now := time.Unix(100, 0)
+	for _, raw := range []string{"a.b.c", "d.e.f"} {
+		if err := s.Consume(raw, now.Add(time.Hour), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Release("a.b.c")
+	s.Release("never.seen.token")
+	if s.Len() != 1 {
+		t.Fatal(s.Len())
+	}
+	if err := s.Consume("a.b.c", now.Add(time.Minute), now); err != nil {
+		t.Fatal("released token refused:", err)
+	}
+	if err := s.Consume("d.e.f", now.Add(time.Hour), now); !errors.Is(err, ErrReplayed) {
+		t.Fatal("release dropped another entry:", err)
+	}
+	// The heap is still ordered: the earlier expiry is purged first.
+	if err := s.Consume("g.h.i", now.Add(time.Hour), now.Add(2*time.Minute)); err != nil || s.Len() != 2 {
+		t.Fatal(err, s.Len())
+	}
+}
+
 func TestConcurrentSingleWinner(t *testing.T) {
 	s := New(100)
 	exp := t0.Add(time.Hour)

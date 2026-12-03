@@ -99,29 +99,50 @@ func TestAudienceAllowlistIntersection(t *testing.T) {
 	}
 }
 
-func TestLimitRejectsBeforeVerifierAndDoesNotBlockLiveness(t *testing.T) {
+func TestInvalidCredentialsDoNotSpendExchangeBudget(t *testing.T) {
 	s, _, _ := fixture()
 	s.Config.ExchangeBurst = 1
-	calls := 0
-	s.Verifier = verifierFunc(func(context.Context, string) (jwt.MapClaims, error) { calls++; return nil, errors.New("denied") })
-	h := s.Handler()
-	for _, want := range []int{401, 429} {
-		r := httptest.NewRequest("POST", "/token", strings.NewReader(`{"scope":"org/repo","identity":"deploy"}`))
-		r.Header.Set("Authorization", "Bearer token")
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != want {
-			t.Fatal(w.Code)
-		}
-		if want == 429 && w.Header().Get("Retry-After") == "" {
-			t.Fatal("missing retry delay")
+	valid := s.Verifier
+	s.Verifier = verifierFunc(func(context.Context, string) (jwt.MapClaims, error) { return nil, errors.New("denied") })
+	for range 5 {
+		if w := exchangeOnce(s, "forged"); w.Code != 401 {
+			t.Fatal(w.Code, w.Body)
 		}
 	}
-	if calls != 1 {
-		t.Fatal("limit did remote work")
+	s.Verifier = verifierStub{aud: "https://other-service.example"}
+	if w := exchangeOnce(s, "other-audience"); w.Code != 403 {
+		t.Fatal(w.Code, w.Body)
 	}
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/live", nil))
+	s.Verifier = valid
+	if w := exchangeOnce(s, "genuine"); w.Code != 200 {
+		t.Fatal("unauthenticated attempts spent the budget", w.Code, w.Body)
+	}
+}
+
+func TestLimitRejectsBeforeUpstreamAndKeepsTokenUsable(t *testing.T) {
+	s, g, _ := fixture()
+	s.Config.ExchangeBurst = 1
+	if w := exchangeOnce(s, "first"); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	calls := len(g.events)
+	s.Signer = neverSigner{t}
+	w := exchangeOnce(s, "second")
+	if w.Code != 429 || reasonOf(w) != "overloaded" || w.Header().Get("Retry-After") == "" || len(g.events) != calls {
+		t.Fatal(w.Code, w.Body, w.Header(), g.events)
+	}
+	// A replayed token is refused without spending budget or reaching GitHub.
+	if w := exchangeOnce(s, "first"); w.Code != 403 || reasonOf(w) != "token_replayed" {
+		t.Fatal(w.Code, w.Body)
+	}
+	// The refused token was not consumed: it works once budget is available.
+	s.Signer = signerStub{}
+	s.admission.tokens = 1
+	if w := exchangeOnce(s, "second"); w.Code != 200 {
+		t.Fatal("admission refusal consumed the ID token", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/live", nil))
 	if w.Code != 200 {
 		t.Fatal("liveness rate limited")
 	}
