@@ -14,7 +14,7 @@ There is no generated SDK or service state to migrate. The main boundaries are `
 
 ## Release
 
-CI runs tests, race detection, vet, a vulnerability scan, Terraform validation, and a container build. The image workflow runs the checks again against a tag on `main`, builds a digest-addressed candidate for linux/amd64 and linux/arm64, checks the executable version on both platforms, and promotes that same image to GHCR with provenance and an SBOM. No deployment is performed.
+CI runs tests, race detection, vet, a vulnerability scan, Terraform validation, and a container build. The image workflow runs the checks again against a tag on `main`, builds a digest-addressed candidate for linux/amd64 and linux/arm64, checks the executable version on both platforms, and promotes that same image to GHCR with provenance and an SBOM. It also pushes a Sigstore-signed GitHub build provenance attestation for the image digest (`actions/attest`), verifiable with `gh attestation verify`. No deployment is performed.
 
 Push a `vMAJOR.MINOR.PATCH` tag for a stable release, or `vMAJOR.MINOR.PATCH-alpha.N` / `-beta.N` / `-rc.N` for acceptance testing. Stable releases also update `latest`; prereleases do not. Publish stable versions in increasing order. The `Release image` workflow can also be dispatched on `main` with an existing tag as its `version` input. Never move a published Git tag; pin the image digest for deployments because rerunning a build can change its digest.
 
