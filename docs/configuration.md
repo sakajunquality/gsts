@@ -18,7 +18,7 @@ All settings are environment variables. Invalid configuration prevents startup. 
 | `GSTS_EXCHANGE_BURST` | `10` | Positive token-bucket burst capacity (max 1,000,000) |
 | `GSTS_REPLAY_PROTECTION` | `on` | `on`, `off`, or a comma-separated list of built-in issuer URLs. When `on`, each ID token is accepted at most once per instance; a second use returns 403 `token_replayed`. A list applies this only to those issuers; use `https://token.actions.githubusercontent.com` when Google workloads reuse metadata-server ID tokens |
 | `GSTS_REPLAY_MAX_ENTRIES` | `100000` | Positive per-instance capacity of the replay store (max 10,000,000). Each entry is a 32-byte hash plus bookkeeping, held until the token's `exp`. When full, further exchanges are refused with 429 `overloaded` until entries expire; live entries are never evicted |
-| `GSTS_ALLOWED_ORGS` | All installed orgs | Comma-separated org allowlist; case-insensitive. When empty, any organization that installs the App can use this service, and startup logs `allowed_orgs_unrestricted`; set it in production |
+| `GSTS_ALLOWED_ORGS` | Required | Comma-separated org allowlist; case-insensitive. Startup fails when it is empty. `*` alone serves any organization that installs the App, and startup then logs `allowed_orgs_unrestricted` |
 | `GSTS_POLICY_PATH_PREFIX` | `.github/gsts` | Repository-relative policy directory |
 | `GSTS_POLICY_FILE_EXTENSION` | `.sts.toml` | Policy filename suffix |
 | `GSTS_ORG_POLICY_REPO` | `.github` | Org-level policy repository |
@@ -36,7 +36,7 @@ An empty optional environment variable uses its default. Remove an issuer by pro
 
 The runtime service account needs `roles/cloudkms.signerVerifier` on the single signing CryptoKey. It does not need import/admin roles. The person importing the key needs separate KMS import-job creation/read, CryptoKey read, key-version import/read permissions and ADC. Enable the Cloud Run and KMS APIs before Terraform.
 
-JSON logs contain `exchange_authorized`, `exchange_denied`, and `exchange_success` events. `org_policy_all_repositories` is logged when an org-scope exchange uses a policy without a `repositories` list. Authenticated identity fields, scope, identity, reason, installation ID, and effective permissions are logged as applicable. Tokens, authorization headers, PEM material, and upstream HTTP bodies are not logged. Restrict log access because email and subject are identity data.
+JSON logs contain `exchange_authorized`, `exchange_denied`, and `exchange_success` events. `org_policy_all_repositories` is logged when an org-scope exchange uses a policy with `repositories = ["*"]`. Authenticated identity fields, scope, identity, reason, installation ID, and effective permissions are logged as applicable. Tokens, authorization headers, PEM material, and upstream HTTP bodies are not logged. Restrict log access because email and subject are identity data.
 
 Limits are in-memory and per instance, with no distributed store. Scaling, restarts and new revisions create new budgets. They protect upstream cost, but are not a fleet-wide quota or tenant fairness. Replay protection is likewise per instance (see [API controls](api.md#replay-protection)). Each successful exchange normally mints two tokens (policy read and caller); with `GSTS_ORG_TRUST_FILE` the read token also covers the org policy repository. See [API controls](api.md#admission-and-retry-controls).
 

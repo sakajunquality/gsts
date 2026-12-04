@@ -45,9 +45,12 @@ variable "kms_key_version_number" {
   }
 }
 variable "allowed_orgs" {
-  description = "Allowed GitHub organizations; empty permits all organizations where this App is installed."
+  description = "Allowed GitHub organizations (required). [\"*\"] serves every organization where this App is installed."
   type        = list(string)
-  default     = []
+  validation {
+    condition     = length(var.allowed_orgs) > 0 && (join(",", var.allowed_orgs) == "*" || alltrue([for org in var.allowed_orgs : can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$", org))]))
+    error_message = "Set at least one organization, or [\"*\"] alone to serve every organization where the App is installed."
+  }
 }
 variable "allowed_issuers" {
   description = "Enabled issuers from the built-in Google and GitHub Actions allowlist."

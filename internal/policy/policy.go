@@ -34,7 +34,11 @@ type Policy struct {
 	MaxTokenLifetime int64             `toml:"max_token_lifetime"`
 	Permissions      map[string]string `toml:"permissions"`
 	Repositories     []string          `toml:"repositories"`
-	Google           *Google           `toml:"google"`
+	// AllRepositories is set when an org policy lists repositories = ["*"];
+	// Repositories is then nil, meaning every repository the installation
+	// can access.
+	AllRepositories bool    `toml:"-"`
+	Google          *Google `toml:"google"`
 }
 
 func Parse(b []byte, org bool) (*Policy, error) {
@@ -105,8 +109,17 @@ func Parse(b []byte, org bool) (*Policy, error) {
 	if !org && p.Repositories != nil {
 		return nil, fmt.Errorf("repositories is only valid for org policies")
 	}
+	if org && p.Repositories == nil {
+		return nil, fmt.Errorf(`org policies must set repositories; use ["*"] for all installed repositories`)
+	}
 	if p.Repositories != nil && len(p.Repositories) == 0 {
-		return nil, fmt.Errorf("empty repositories is ambiguous; omit for all installed repositories")
+		return nil, fmt.Errorf(`empty repositories is ambiguous; use ["*"] for all installed repositories`)
+	}
+	if slices.Contains(p.Repositories, "*") {
+		if len(p.Repositories) != 1 {
+			return nil, fmt.Errorf(`"*" must be the only repositories entry`)
+		}
+		p.Repositories, p.AllRepositories = nil, true
 	}
 	for _, r := range p.Repositories {
 		if !config.ValidName(r) {

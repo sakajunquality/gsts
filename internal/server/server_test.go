@@ -366,14 +366,28 @@ func TestReplayProtectionPerIssuer(t *testing.T) {
 	}
 }
 
-func TestOrgPolicyWithoutRepositoriesIsLogged(t *testing.T) {
+func TestOrgPolicyAllRepositoriesIsLogged(t *testing.T) {
 	s, g, logs := fixture()
+	g.source = "repositories=[\"*\"]\n" + g.source
 	r := httptest.NewRequest("POST", "/token", strings.NewReader(`{"scope":"org","identity":"deploy"}`))
 	r.Header.Set("Authorization", "Bearer t")
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 200 || g.repos != nil || !strings.Contains(logs.String(), "org_policy_all_repositories") {
 		t.Fatal(w.Code, w.Body, g.repos, logs.String())
+	}
+}
+
+func TestOrgPolicyWithoutRepositoriesIsDenied(t *testing.T) {
+	s, g, _ := fixture()
+	r := httptest.NewRequest("POST", "/token", strings.NewReader(`{"scope":"org","identity":"deploy"}`))
+	r.Header.Set("Authorization", "Bearer t")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	var res struct{ Reason string }
+	_ = json.Unmarshal(w.Body.Bytes(), &res)
+	if w.Code != 403 || res.Reason != "invalid_policy" || g.repos != nil {
+		t.Fatal(w.Code, w.Body)
 	}
 }
 
@@ -472,7 +486,7 @@ func TestOrgTrustReadTokenCoversBothRepositories(t *testing.T) {
 }
 func TestOrgTrustOrgScopeDoesNotDuplicateRepository(t *testing.T) {
 	s, g := trustFixture(`issuers = ["https://accounts.google.com"]`, nil)
-	g.source = "[google]\nservice_account=\"deploy@my-project.iam.gserviceaccount.com\"\n[permissions]\nmembers=\"read\"\n"
+	g.source = "repositories=[\"*\"]\n[google]\nservice_account=\"deploy@my-project.iam.gserviceaccount.com\"\n[permissions]\nmembers=\"read\"\n"
 	r := httptest.NewRequest("POST", "/token", strings.NewReader(`{"scope":"org","identity":"deploy"}`))
 	r.Header.Set("Authorization", "Bearer t")
 	w := httptest.NewRecorder()
@@ -602,7 +616,7 @@ func TestHeadSingleCallWithoutTrust(t *testing.T) {
 }
 func TestHeadOrgScopeSharesOneCommit(t *testing.T) {
 	s, g := trustFixture(`issuers = ["https://accounts.google.com"]`, nil)
-	g.source = "[google]\nservice_account=\"deploy@my-project.iam.gserviceaccount.com\"\n[permissions]\nmembers=\"read\"\n"
+	g.source = "repositories=[\"*\"]\n[google]\nservice_account=\"deploy@my-project.iam.gserviceaccount.com\"\n[permissions]\nmembers=\"read\"\n"
 	r := httptest.NewRequest("POST", "/token", strings.NewReader(`{"scope":"org","identity":"deploy"}`))
 	r.Header.Set("Authorization", "Bearer t")
 	w := httptest.NewRecorder()

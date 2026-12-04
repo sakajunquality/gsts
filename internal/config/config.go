@@ -105,6 +105,17 @@ func Load() (Config, error) {
 	if len(c.AllowedIssuers) == 0 {
 		return c, fmt.Errorf("at least one issuer required")
 	}
+	// An empty allowlist would serve every organization that installs the App;
+	// that must be requested explicitly with "*".
+	switch {
+	case len(c.AllowedOrgs) == 0:
+		return c, fmt.Errorf(`GSTS_ALLOWED_ORGS is required; set "*" to serve every organization where the App is installed`)
+	case slices.Contains(c.AllowedOrgs, "*"):
+		if len(c.AllowedOrgs) != 1 {
+			return c, fmt.Errorf(`"*" must be the only GSTS_ALLOWED_ORGS entry`)
+		}
+		c.AllowedOrgs = nil
+	}
 	for _, org := range c.AllowedOrgs {
 		if !ValidName(org) {
 			return c, fmt.Errorf("invalid allowed org")

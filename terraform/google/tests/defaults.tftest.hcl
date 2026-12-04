@@ -5,6 +5,7 @@ variables {
   project_id    = "gsts-test-project"
   region        = "asia-northeast1"
   github_app_id = "12345"
+  allowed_orgs  = ["example-org"]
   identifier    = "https://gsts.example.com"
   image         = "ghcr.io/example/gsts:v0.1.0"
 }
@@ -117,4 +118,31 @@ run "rejects_unclean_trust_path_trailing_slash" {
     org_trust_file = "dir/"
   }
   expect_failures = [var.org_trust_file]
+}
+
+run "allowed_orgs_wildcard" {
+  command = plan
+  variables {
+    allowed_orgs = ["*"]
+  }
+  assert {
+    condition     = { for e in google_cloud_run_v2_service.gsts.template[0].containers[0].env : e.name => e.value }["GSTS_ALLOWED_ORGS"] == "*"
+    error_message = "wildcard must reach GSTS_ALLOWED_ORGS"
+  }
+}
+
+run "allowed_orgs_rejects_empty" {
+  command = plan
+  variables {
+    allowed_orgs = []
+  }
+  expect_failures = [var.allowed_orgs]
+}
+
+run "allowed_orgs_rejects_mixed_wildcard" {
+  command = plan
+  variables {
+    allowed_orgs = ["*", "example-org"]
+  }
+  expect_failures = [var.allowed_orgs]
 }

@@ -17,7 +17,7 @@ Send an OIDC ID token in `Authorization: Bearer <token>` and one JSON object:
 | `scope` | Yes | `org/repo` for repo policy, `org` for org policy. Personal-account installations are not supported in v0.1. |
 | `identity` | Yes | Policy filename without extension; a single safe filename, never a path |
 | `permissions` | No | Subset of policy permissions. A write permission may be reduced to read. Empty maps are denied. |
-| `repositories` | No | Org scope only; subset of the policy list, or any installed repositories if the policy omits its list. Empty lists are denied. Maximum 500 entries. |
+| `repositories` | No | Org scope only; subset of the policy list, or any installed repositories if the policy sets `repositories = ["*"]`. Empty lists are denied. Maximum 500 entries. |
 
 Unknown fields, oversized bodies (16 KiB), and trailing JSON are rejected. `ref`, branch, installation ID, and policy contents cannot be supplied by the client.
 
