@@ -90,6 +90,7 @@ The import command uses Application Default Credentials, prints the enabled key 
 - [Configuration](docs/configuration.md): all environment variables.
 - [Design decisions](docs/design.md): compatibility boundaries and adjustments to the initial proposal.
 - [Live acceptance record](docs/acceptance.md): what was and was not verified for each release.
+- [Upgrading from v0.2 to v0.3](docs/upgrading-v0.3.md): required `GSTS_ALLOWED_ORGS` and org-policy `repositories`, upgrade steps, and behavior changes.
 - [Migrating from sts-cat](docs/migration-sts-cat.md): policy differences and a step-by-step guide.
 - [Security](SECURITY.md): authorization boundaries, operational responsibilities, and disclosure.
 
