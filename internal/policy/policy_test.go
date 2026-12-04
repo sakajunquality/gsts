@@ -54,7 +54,11 @@ func TestPolicyConstraints(t *testing.T) {
 		{"org repos under google", "[google]\nproject=\"my-project\"\nrepositories=[\"infra\"]", true, true},
 		{"regex invalid", "issuer_pattern=\"[\"\nsubject=\"123\"", false, true},
 		{"org permission", "issuer=\"i\"\nsubject=\"s\"\n[permissions]\nmembers=\"write\"", false, true},
-		{"org permission allowed", "issuer=\"i\"\nsubject=\"s\"\n[permissions]\nmembers=\"write\"", true, false},
+		{"org permission allowed", "repositories=[\"*\"]\nissuer=\"i\"\nsubject=\"s\"\n[permissions]\nmembers=\"write\"", true, false},
+		{"org repos omitted", "issuer=\"i\"\nsubject=\"s\"", true, true},
+		{"org repos wildcard", "repositories=[\"*\"]\nissuer=\"i\"\nsubject=\"s\"", true, false},
+		{"org repos wildcard mixed", "repositories=[\"*\",\"infra\"]\nissuer=\"i\"\nsubject=\"s\"", true, true},
+		{"repo repos wildcard", "repositories=[\"*\"]\nissuer=\"i\"\nsubject=\"s\"", false, true},
 		{"empty repos", "issuer=\"i\"\nsubject=\"s\"\nrepositories=[]", true, true},
 		{"repo repos", "issuer=\"i\"\nsubject=\"s\"\nrepositories=[\"infra\"]", false, true},
 		{"invalid repo", "issuer=\"i\"\nsubject=\"s\"\nrepositories=[\"../infra\"]", true, true},
@@ -74,7 +78,8 @@ func TestPolicyConstraints(t *testing.T) {
 	}
 }
 func TestANDAnchorsClaimsAndLifetime(t *testing.T) {
-	p, err := Parse([]byte(`issuer_pattern = "https://accounts.google.com|https://other.example"
+	p, err := Parse([]byte(`repositories = ["*"]
+issuer_pattern = "https://accounts.google.com|https://other.example"
 subject = "112233"
 audience = "custom"
 max_token_lifetime = 3600

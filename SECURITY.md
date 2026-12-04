@@ -10,8 +10,8 @@ Do not include credentials, private keys, or tokens in issues. Use [GitHub's pri
 
 - The GitHub App key can authenticate as the App across all its installations. The gsts runtime's signing permission is consequently sensitive even though it cannot export key material. Restrict deployment, runtime IAM, and code changes.
 - Repository default-branch writers can change repo policies. Org policy-repository writers can grant org-wide authority. Protect both with reviews, CODEOWNERS, and rulesets suitable for your organization.
-- An empty `GSTS_ALLOWED_ORGS` serves every organization where the App is installed. If the App can be installed by others, they can use the deployment for their own organization and spend its KMS and GitHub budget; set the allowlist.
-- Permission ceilings come from the policy and GitHub App installation. Repository policies cannot grant organization-level permissions. Org permissions are not constrained by a `repositories` list.
+- `GSTS_ALLOWED_ORGS` is required. `*` serves every organization where the App is installed: if the App can be installed by others, they can then use the deployment for their own organization and spend its KMS and GitHub budget. List organizations instead.
+- Permission ceilings come from the policy and GitHub App installation. Repository policies cannot grant organization-level permissions. Org policies must name their repositories or opt into all of them with `["*"]`. Org permissions are not constrained by a `repositories` list.
 - `[google] project` includes future matching service accounts. Email selectors can match a recreated account with the same email. Add numeric `subject` when immutable identity is needed.
 - Audience overrides opt into accepting tokens issued for another audience. Avoid broad audience patterns. `azp` is not checked by default; pin it with `claim` or `claim_pattern` if needed.
 - Service account impersonation permissions can allow another principal to mint a valid caller ID token. Control those permissions outside gsts.

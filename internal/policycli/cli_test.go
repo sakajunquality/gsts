@@ -50,7 +50,7 @@ func TestRun(t *testing.T) {
 
 func TestValidateScope(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "org.toml")
-	if err := os.WriteFile(p, []byte("issuer='issuer'\nsubject='subject'\n[permissions]\nmembers='read'\n"), 0600); err != nil {
+	if err := os.WriteFile(p, []byte("repositories=['*']\nissuer='issuer'\nsubject='subject'\n[permissions]\nmembers='read'\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

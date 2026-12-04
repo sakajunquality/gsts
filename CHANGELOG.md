@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Breaking:**
+
+- `GSTS_ALLOWED_ORGS` is required; startup fails when it is empty. Set `*` to keep serving every organization where the App is installed. The Terraform module's `allowed_orgs` no longer has a default.
+- Org policies must set `repositories`; a policy without it is denied with 403 `invalid_policy` and fails `gsts policy validate --org`. Write `repositories = ["*"]` to keep permitting every repository the installation can access.
+
+Other changes:
+
 - Charge the exchange rate limit and in-flight cap after the ID token is verified, admitted by the audience allowlist and checked for replay, instead of before parsing the request. Unauthenticated or forged requests no longer spend the budget; they are bounded by request limits and platform concurrency instead. A 429 `overloaded` response no longer consumes the ID token.
 - Bound JWKS refreshes to one per issuer every 30 seconds for every token, including tokens naming a cached key. While a refresh is withheld, an expired key is not used and a failed refresh is not retried; affected requests get 502 `upstream_error` rather than 401.
 - `GSTS_REPLAY_PROTECTION` also accepts a comma-separated list of issuers, so replay protection can stay on for GitHub Actions while Google metadata-server tokens remain reusable.

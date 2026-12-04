@@ -13,7 +13,7 @@ Policies are read from the repository's default branch on every exchange. Each e
 | `claim` | Table of claim names to exact values (strings, integers or booleans). Every entry must match; the claim must exist and be a scalar of the same type. See [Exact claims](#exact-claims). |
 | `max_token_lifetime` | Positive upper limit in seconds for `exp - iat`; 0/omission means no extra limit |
 | `[permissions]` | Nonempty permission map, values `read` or `write` |
-| `repositories` | Root field, org-only list of repositories; omission permits all installed repositories |
+| `repositories` | Root field, required in org policies and rejected in repository policies. A list of repositories, or `["*"]` alone for all installed repositories |
 | `[google]` | One Google account selector, described below |
 
 All supplied exact and pattern constraints are ANDed. Regexes use Go RE2 syntax and are wrapped in `^(?:...)$`. Backreferences and lookaround are unsupported. TOML literal strings (`'...'`) are useful for regexes containing backslashes. Unknown fields are rejected so a misspelled constraint cannot silently disappear.
@@ -113,7 +113,7 @@ service_account = "ci@my-project.iam.gserviceaccount.com"
 contents = "read"
 ```
 
-Call with `{"scope":"example-org","identity":"ci","repositories":["infra"]}`. The result is limited to `infra`. Empty arrays are rejected; they never mean "all repositories".
+Call with `{"scope":"example-org","identity":"ci","repositories":["infra"]}`. The result is limited to `infra`. Empty arrays are rejected; they never mean "all repositories". An org policy without `repositories` is invalid; to permit every repository the installation can access, write `repositories = ["*"]` explicitly.
 
 Repository policies cannot authorize organization-wide permissions such as `members` or `organization_secrets`. New/unrecognized permission names require an org policy until their repository scope is reviewed in gsts. An org-level permission remains organization-wide even if `repositories` narrows repository access. Protect org policy write access accordingly.
 

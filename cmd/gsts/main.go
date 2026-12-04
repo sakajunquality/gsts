@@ -110,7 +110,7 @@ func run() error {
 		log.Warn("insecure_local_signing_enabled")
 	}
 	if len(c.AllowedOrgs) == 0 {
-		// Any organization that installs the App can then use this service.
+		// GSTS_ALLOWED_ORGS="*": any organization that installs the App can use this service.
 		log.Warn("allowed_orgs_unrestricted")
 	}
 	app := &signing.AppJWT{Signer: signer, AppID: c.AppID}

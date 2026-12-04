@@ -99,7 +99,7 @@ project = "my-ci-project"
 contents = "read"
 ```
 
-Omitting an org policy's `repositories` permits all repositories accessible to the installation. Prefer an explicit list. Only org-level policies can grant organization permissions such as `members`.
+Org policies must set `repositories`. `repositories = ["*"]` permits all repositories accessible to the installation; prefer an explicit list. Only org-level policies can grant organization permissions such as `members`.
 
 ## Shared client and policy tools
 
