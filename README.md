@@ -26,7 +26,13 @@ Release images are published to `ghcr.io/sakajunquality/gsts` for `linux/amd64` 
 docker run --rm ghcr.io/sakajunquality/gsts:v0.2.0 version
 ```
 
-The workflow summary includes the image digest. Use `ghcr.io/sakajunquality/gsts@sha256:...` in deployment configuration to pin the exact tested image. See [the deployment runbook](docs/deployment.md) for Cloud Run and KMS setup.
+The workflow summary includes the image digest. Use `ghcr.io/sakajunquality/gsts@sha256:...` in deployment configuration to pin the exact tested image. Images from `v0.3.0-rc.1` onward also carry a signed GitHub build provenance attestation; check it before deploying:
+
+```sh
+gh attestation verify oci://ghcr.io/sakajunquality/gsts@sha256:... --repo sakajunquality/gsts
+```
+
+See [the deployment runbook](docs/deployment.md) for Cloud Run and KMS setup.
 
 ## Quick example
 
