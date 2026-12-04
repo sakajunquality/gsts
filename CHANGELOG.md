@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-**Breaking:**
+**Breaking** (see [Upgrading from v0.2 to v0.3](docs/upgrading-v0.3.md) before deploying):
 
 - `GSTS_ALLOWED_ORGS` is required; startup fails when it is empty. Set `*` to keep serving every organization where the App is installed. The Terraform module's `allowed_orgs` no longer has a default.
 - Org policies must set `repositories`; a policy without it is denied with 403 `invalid_policy` and fails `gsts policy validate --org`. Write `repositories = ["*"]` to keep permitting every repository the installation can access.
